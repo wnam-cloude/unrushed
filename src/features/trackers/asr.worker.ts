@@ -17,15 +17,23 @@ let pipe: any = null;
 let busy = false;
 
 async function loadPipeline(base: string) {
+  // Strictly local: never fall back to the Hugging Face Hub or a CDN.
   env.allowLocalModels = true;
+  env.allowRemoteModels = false;
   env.useBrowserCache = true;
+
+  // wasmPaths must be an absolute URL or ORT cannot resolve the jsep loader.
   try {
     const wasm = env.backends?.onnx?.wasm;
-    if (wasm) wasm.wasmPaths = base + 'orwasm/';
+    if (wasm) wasm.wasmPaths = new URL('orwasm/', base).href;
   } catch {
     /* path not settable on this build */
   }
-  return pipeline('automatic-speech-recognition', base + 'models/whisper-tiny.en/', {
+
+  // Local model lookup = localModelPath + '<model-id>/<file>'. The id itself
+  // must stay relative (full URLs are treated as remote and skipped locally).
+  env.localModelPath = new URL('models/', base).href;
+  return pipeline('automatic-speech-recognition', 'whisper-tiny.en', {
     dtype: 'q8',
     device: 'wasm',
     progress_callback: () => {},

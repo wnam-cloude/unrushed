@@ -2,9 +2,22 @@ import { useEffect, useState } from 'react';
 import type { Round } from '../../types';
 import { idb } from '../vault/idb';
 import { triggerDownload } from '../vault/download';
-import { IS_PRO, BRAND } from '../../brand';
+import { BRAND, PRICING } from '../../brand';
+import { useStore } from '../../state/store';
 
-export function VaultPlayer({ round, onBack, onDeleted }: { round: Round; onBack: () => void; onDeleted?: (id: string) => void }) {
+export function VaultPlayer({
+  round,
+  onBack,
+  onDeleted,
+  onUnlock,
+}: {
+  round: Round;
+  onBack: () => void;
+  onDeleted?: (id: string) => void;
+  onUnlock?: () => void;
+}) {
+  const { settings } = useStore();
+  const pro = settings.pro;
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -54,44 +67,54 @@ export function VaultPlayer({ round, onBack, onDeleted }: { round: Round; onBack
   };
 
   return (
-    <div className="player">
-      <header className="topbar">
-        <button className="textlink" onClick={onBack}>
-          Back
+    <div className="vplayer">
+      <div className="vplayer-top">
+        <button type="button" className="textlink" onClick={onBack}>
+          ← Back
         </button>
         <span className="vrow-meta">{round.topic}</span>
-      </header>
+      </div>
 
-      <div className="player-body">
-        {url ? (
-          <div className="player-frame">
-            <video src={url} controls playsInline autoPlay={false} />
-            {!IS_PRO && <span className="watermark">{BRAND.wordmark}</span>}
-          </div>
-        ) : (
-          <p className="note">{error ?? 'Loading…'}</p>
-        )}
+      {url ? (
+        <div className="player-frame">
+          <video src={url} controls playsInline autoPlay={false} />
+          {!pro && <span className="watermark">{BRAND.wordmark}</span>}
+        </div>
+      ) : (
+        <p className="note">{error ?? 'Loading…'}</p>
+      )}
 
-        <div className="row">
-          <button className="btn ghost small" onClick={() => void onExport()}>
+      <div className="row">
+        {pro && (
+          <button type="button" className="btn secondary small" onClick={() => void onExport()}>
             Export
           </button>
-          {typeof navigator.share === 'function' && (
-            <button className="btn ghost small" onClick={() => void onShare()}>
-              Share
-            </button>
-          )}
-          {!confirmDel ? (
-            <button className="btn ghost small" onClick={() => setConfirmDel(true)}>
-              Delete
-            </button>
-          ) : (
-            <button className="btn small" onClick={() => void onDelete()}>
-              Delete for good?
-            </button>
-          )}
-        </div>
+        )}
+        {pro && typeof navigator.share === 'function' && (
+          <button type="button" className="btn secondary small" onClick={() => void onShare()}>
+            Share
+          </button>
+        )}
+        {!confirmDel ? (
+          <button type="button" className="btn ghost small" onClick={() => setConfirmDel(true)}>
+            Delete
+          </button>
+        ) : (
+          <button type="button" className="btn primary small" onClick={() => void onDelete()}>
+            Delete for good?
+          </button>
+        )}
       </div>
+      {!pro && (
+        <>
+          <p className="duration-hint">Watermarked. Pro removes it and unlocks export.</p>
+          {onUnlock && (
+            <button type="button" className="btn secondary small locked-cta vplayer-unlock" onClick={onUnlock}>
+              Unlock Pro — {PRICING.price}
+            </button>
+          )}
+        </>
+      )}
     </div>
   );
 }

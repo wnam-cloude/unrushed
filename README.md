@@ -30,15 +30,16 @@ npm run preview    # serve the production build locally
 | Tracker | How | When |
 | --- | --- | --- |
 | Voice | Web Audio (talk ratio, pauses, steadiness, pace) | live |
-| Words | quantized Whisper-tiny EN (ONNX, WASM) in a Web Worker | after the round, over the recorded audio |
+| Words | quantized Whisper-tiny EN (ONNX, WASM) in a warm Web Worker | background after the round; the win screen appears immediately and the Words card updates when done |
 | Camera | MediaPipe Face Landmarker (framed, gaze toward lens, head steadiness) | live, 2–4 fps, adaptive down to 1 fps |
 
 All capture (mic, camera) and all scoring is opt-in and local. If the ASR or face model can't run on a device, the UI says "not available on this device" instead of lagging or faking results.
 
 ## Data
 
-- IndexedDB: `rounds` (metadata), `media` (recordings), `settings`.
-- ZIP export/import from the Data tab of settings.
+- IndexedDB: `rounds` (metadata), `media` (recordings), `settings` (including the Pro flag).
+- ZIP export/import from the Data tab of settings (Pro).
+- Full round history in the Data tab (Pro).
 - Persistent-storage prompt so recordings survive browser cleanup.
 - On quota failure the round metadata is still saved; only the media blob is dropped and flagged.
 
@@ -62,9 +63,12 @@ cd android && ./gradlew assembleDebug
 - `npm run icons:android` regenerates the launcher icons and splash screens from the same mark as the PWA icons.
 - GitHub Actions (`.github/workflows/android.yml`) builds the debug APK on every push to `main` and attaches it to a GitHub Release when a `v*` tag is pushed. Needs JDK 21 and Android SDK 37.
 
-## Preview build
+## Free tier and Pro
 
-This build has every feature unlocked (`IS_PRO = true` in `src/brand.ts`). Payments, the watermark, and tracker freezing are intentionally **not** implemented yet; they will sit behind that single flag plus display-only gating so unlocking never re-computes anything.
+- **Free** — all topics, both modes, timers, and opt-in on-device recording. After a round, the three trackers (Voice, Words, Camera) and the overall score are shown **frozen**: the value exists but is blurred and hidden until unlock. Saved recordings play back with a watermark overlay (never burned into the file). Full round history, ZIP export/import, and per-video export/share are locked.
+- **Pro** — `$4.99` one-time. Unfreezes the trackers and overall score, removes the watermark, and unlocks history, export, and backup. No subscription, no account.
+- Entitlement is a single on-device flag (`settings.pro`) persisted in IndexedDB. All metrics are always computed and stored locally, so gating is display-only and unlocking reveals values instantly without recomputing anything.
+- Pricing and checkout live in `src/brand.ts` (`PRICING`). With `checkoutUrl` empty (this preview build), the unlock sheet runs in **test mode**: Pay unlocks locally with no charge. Set `checkoutUrl` to a hosted one-time checkout and wire fulfilment in `src/features/pro/purchase.ts` to take real payments.
 
 ## License
 

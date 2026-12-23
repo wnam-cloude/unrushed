@@ -68,24 +68,40 @@ function resampleLinear(frames: Float32Array, ratio: number, targetRate: number)
   return out;
 }
 
+// One warm ASR worker, created lazily after the first recorded round. Keeping
+// it alive means the model loads once per session instead of once per round.
+// It is terminated and recreated on timeout/error.
+let asrWorker: Worker | null = null;
+
 function transcribe(audio: Float32Array): Promise<string> {
-  const worker = new Worker(new URL('./asr.worker.ts', import.meta.url), { type: 'module' });
+  // Absolute app base URL (works in dev, web build, and the Capacitor APK).
+  const base = new URL(import.meta.env.BASE_URL, window.location.href).href;
+  const worker = (asrWorker ??= new Worker(new URL('./asr.worker.ts', import.meta.url), { type: 'module' }));
+  // Generous ceiling scaled to audio length; ASR runs on-device after the round.
+  const limitMs = Math.max(90_000, (audio.length / 16000) * 5000);
   return new Promise((resolve, reject) => {
-    const timeout = window.setTimeout(() => {
-      worker.terminate();
-      reject(new Error('ASR timeout'));
-    }, 90_000);
-    worker.onmessage = (e: MessageEvent<{ ok: boolean; text?: string; reason?: string }>) => {
+    const cleanup = () => {
       window.clearTimeout(timeout);
-      worker.terminate();
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+    };
+    const fail = (err: Error) => {
+      cleanup();
+      if (asrWorker === worker) {
+        asrWorker = null;
+        worker.terminate();
+      }
+      reject(err);
+    };
+    const onMessage = (e: MessageEvent<{ ok: boolean; text?: string; reason?: string }>) => {
+      cleanup();
       if (e.data.ok) resolve(e.data.text ?? '');
       else reject(new Error(e.data.reason ?? 'ASR failed'));
     };
-    worker.onerror = (err) => {
-      window.clearTimeout(timeout);
-      worker.terminate();
-      reject(new Error(String(err)));
-    };
-    worker.postMessage({ audio, base: import.meta.env.BASE_URL });
+    const onError = (err: Event) => fail(new Error(String(err)));
+    const timeout = window.setTimeout(() => fail(new Error('ASR timeout')), limitMs);
+    worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
+    worker.postMessage({ audio, base });
   });
 }

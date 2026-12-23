@@ -2,15 +2,20 @@ import { useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ThemeName } from '../../types';
 import { useStore } from '../../state/store';
-import { VaultList } from './VaultList';
+import { VaultList, HistoryList } from './VaultList';
+import { VaultPlayer } from './VaultPlayer';
 import { storageEstimate, requestPersistence } from '../vault/idb';
+import { PRICING } from '../../brand';
+import { LockIcon } from '../pro/LockIcon';
+import { purchasePro } from '../pro/purchase';
+
+export type SettingsTab = 'practice' | 'plans' | 'data' | 'videos';
 
 interface Props {
   onClose: () => void;
-  onPlay: (r: import('../../types').Round) => void;
+  initialTab?: SettingsTab;
+  initialPlaying?: import('../../types').Round | null;
 }
-
-type Tab = 'practice' | 'plans' | 'data' | 'videos';
 
 function fmtDuration(sec: number): string {
   const t = Math.max(0, Math.floor(sec));
@@ -19,10 +24,20 @@ function fmtDuration(sec: number): string {
   return m && r ? `${m} min ${r} sec` : m ? `${m} min` : t === 0 ? '0 min' : `${r} sec`;
 }
 
-export function SettingsPanel({ onClose, onPlay }: Props) {
-  const { settings, update, rounds, clearAll, streak } = useStore();
-  const [tab, setTab] = useState<Tab>('practice');
+export function SettingsPanel({ onClose, initialTab = 'practice', initialPlaying = null }: Props) {
+  const { settings, update, rounds, clearAll, removeRound, streak } = useStore();
+  const [tab, setTabState] = useState<SettingsTab>(initialTab);
+  const [playing, setPlaying] = useState<import('../../types').Round | null>(initialPlaying);
   const [usage, setUsage] = useState<{ usage: number; quota: number } | null>(null);
+
+  const setTab = (t: SettingsTab) => {
+    setPlaying(null);
+    setTabState(t);
+  };
+
+  useEffect(() => {
+    if (tab === 'data' && !playing) void storageEstimate().then(setUsage);
+  }, [tab, playing]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -47,31 +62,53 @@ export function SettingsPanel({ onClose, onPlay }: Props) {
           <h2 className="settings-panel-title" id="settings-title">
             Settings
           </h2>
-          <p className="settings-panel-blurb">Timers, capture, and data.</p>
+          <p className="settings-panel-blurb">Timers, capture, plans, and data.</p>
         </header>
 
         <nav className="tabs" role="tablist">
-          <TabBtn on={tab === 'practice'} set={setTab} t="practice">
+          <TabBtn on={tab === 'practice' && !playing} set={setTab} t="practice">
             Practice
           </TabBtn>
-          <TabBtn on={tab === 'plans'} set={setTab} t="plans">
+          <TabBtn on={tab === 'plans' && !playing} set={setTab} t="plans">
             Plans
           </TabBtn>
-          <TabBtn on={tab === 'data'} set={setTab} t="data">
+          <TabBtn on={tab === 'data' && !playing} set={setTab} t="data">
             Data
           </TabBtn>
-          <TabBtn on={tab === 'videos'} set={setTab} t="videos">
+          <TabBtn on={tab === 'videos' && !playing} set={setTab} t="videos">
             Videos
           </TabBtn>
         </nav>
 
         <div className="panel-body">
-          {tab === 'practice' && <PracticeTab settings={settings} update={update} streak={streak} />}
-          {tab === 'plans' && <PlansTab />}
-          {tab === 'data' && (
-            <DataTab usage={usage} onRefresh={loadUsage} rounds={rounds} onClear={clearAll} requestPersistence={requestPersistence} />
+          {playing ? (
+            <VaultPlayer
+              round={playing}
+              onBack={() => setPlaying(null)}
+              onDeleted={(id) => {
+                removeRound(id);
+                setPlaying(null);
+              }}
+              onUnlock={() => setTab('plans')}
+            />
+          ) : (
+            <>
+              {tab === 'practice' && <PracticeTab settings={settings} update={update} streak={streak} />}
+              {tab === 'plans' && <PlansTab pro={settings.pro} />}
+              {tab === 'data' && (
+                <DataTab
+                  usage={usage}
+                  onRefresh={loadUsage}
+                  rounds={rounds}
+                  onClear={clearAll}
+                  requestPersistence={requestPersistence}
+                  pro={settings.pro}
+                  onSeePlans={() => setTab('plans')}
+                />
+              )}
+              {tab === 'videos' && <VaultList rounds={rounds} onPlay={setPlaying} />}
+            </>
           )}
-          {tab === 'videos' && <VaultList rounds={rounds} onPlay={onPlay} />}
         </div>
 
         <button type="button" className="btn primary settings-done" onClick={onClose}>
@@ -90,8 +127,8 @@ function TabBtn({
 }: {
   children: ReactNode;
   on: boolean;
-  set: (t: Tab) => void;
-  t: Tab;
+  set: (t: SettingsTab) => void;
+  t: SettingsTab;
 }) {
   return (
     <button type="button" role="tab" aria-selected={on} className={on ? 'tab is-active' : 'tab'} onClick={() => set(t)}>
@@ -174,16 +211,99 @@ function PracticeTab({
   );
 }
 
-function PlansTab() {
+function PlansTab({ pro }: { pro: boolean }) {
+  const { update } = useStore();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const pay = async () => {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    const res = await purchasePro();
+    setBusy(false);
+    if (res.unlocked) {
+      update({ pro: true });
+      setConfirm(false);
+    } else if (res.external) {
+      setNotice('Complete checkout in the new tab.');
+    }
+  };
+
   return (
-    <div className="stack">
-      <div className="plan">
-        <h3>Everything is unlocked in this preview.</h3>
-        <p className="muted">
-          One-time plans, watermark removal, and export will arrive in a later update. No account, no subscription.
-        </p>
+    <>
+      <div className="stack">
+        <div className={`plan-card ${!pro ? 'is-current' : ''}`}>
+          <div className="plan-head">
+            <h3>Free</h3>
+            {!pro && <span className="plan-badge">Current</span>}
+          </div>
+          <ul className="plan-list">
+            <li>All topics, both modes, and timers</li>
+            <li>Opt-in mic and face-cam recording on this device</li>
+            <li>Saved recordings (watermarked)</li>
+          </ul>
+          <p className="plan-note">Trackers are shown but frozen. The value is hidden until unlock.</p>
+        </div>
+
+        <div className={`plan-card plan-pro ${pro ? 'is-current' : ''}`}>
+          <div className="plan-head">
+            <h3>{PRICING.product}</h3>
+            <span className="plan-price">
+              {PRICING.price}
+              <small> one-time</small>
+            </span>
+          </div>
+          <ul className="plan-list">
+            <li>Unfreezes Voice, Words, and Camera trackers</li>
+            <li>Full overall score for every round</li>
+            <li>Removes the watermark from saved videos</li>
+            <li>Unlocks full history, export, and backup</li>
+          </ul>
+          <p className="plan-note">One payment. No subscription, no account.</p>
+          {pro ? (
+            <p className="plan-active">Unlocked on this device.</p>
+          ) : (
+            <button type="button" className="btn primary plan-cta" onClick={() => setConfirm(true)}>
+              Unlock {PRICING.product} — {PRICING.price}
+            </button>
+          )}
+        </div>
       </div>
-    </div>
+
+      {confirm && !pro && (
+        <div
+          className="pay-overlay"
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setConfirm(false);
+          }}
+        >
+          <div className="pay-panel" role="dialog" aria-modal="true" aria-labelledby="pay-title">
+            <div className="pay-icon">
+              <LockIcon size={18} />
+            </div>
+            <h3 id="pay-title">Unlock {PRICING.product}</h3>
+            <p className="pay-price">{PRICING.price}</p>
+            <p className="pay-line">One-time payment. No subscription, no account.</p>
+            <ul className="plan-list">
+              <li>Unfrozen trackers and overall score</li>
+              <li>No watermark on saved videos</li>
+              <li>Full history, export, and backup</li>
+            </ul>
+            {notice && <p className="duration-hint">{notice}</p>}
+            <button type="button" className="btn primary pay-cta" onClick={() => void pay()} disabled={busy}>
+              {busy ? 'Working…' : `Pay ${PRICING.price}`}
+            </button>
+            <button type="button" className="btn ghost" onClick={() => setConfirm(false)}>
+              Cancel
+            </button>
+            {!PRICING.checkoutUrl && <p className="pay-testnote">Test mode — no charge is made in this build.</p>}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -193,12 +313,16 @@ function DataTab({
   rounds,
   onClear,
   requestPersistence,
+  pro,
+  onSeePlans,
 }: {
   usage: { usage: number; quota: number } | null;
   onRefresh: () => void;
   rounds: import('../../types').Round[];
   onClear: () => void;
   requestPersistence: () => Promise<boolean>;
+  pro: boolean;
+  onSeePlans: () => void;
 }) {
   const { refresh } = useStore();
   const [confirm, setConfirm] = useState(false);
@@ -237,25 +361,47 @@ function DataTab({
           Recalculate
         </button>
       </div>
+
+      <div>
+        <div className="duration-label field-label">History</div>
+        {pro ? (
+          <HistoryList rounds={rounds} />
+        ) : (
+          <Locked
+            title={`${rounds.length} ${rounds.length === 1 ? 'round' : 'rounds'} saved on this device`}
+            text="Full round history is part of Pro."
+            onSeePlans={onSeePlans}
+          />
+        )}
+      </div>
+
       <div>
         <div className="duration-label field-label">Back up</div>
-        <p className="muted">Export rounds and recordings to a ZIP, or import a backup.</p>
-        <div className="row">
-          <button type="button" className="btn secondary small" onClick={() => void doExport()}>
-            Export ZIP
-          </button>
-          <button type="button" className="btn secondary small" onClick={() => void doImport()}>
-            Import ZIP
-          </button>
-        </div>
-        {notice && <p className="duration-hint">{notice}</p>}
+        {pro ? (
+          <>
+            <p className="muted">Export rounds and recordings to a ZIP, or import a backup.</p>
+            <div className="row">
+              <button type="button" className="btn secondary small" onClick={() => void doExport()}>
+                Export ZIP
+              </button>
+              <button type="button" className="btn secondary small" onClick={() => void doImport()}>
+                Import ZIP
+              </button>
+            </div>
+            {notice && <p className="duration-hint">{notice}</p>}
+          </>
+        ) : (
+          <Locked title="Export and import" text="Back up or restore your rounds with Pro." onSeePlans={onSeePlans} />
+        )}
       </div>
+
       <div>
         <div className="duration-label field-label">Keep storage</div>
         <button type="button" className="btn secondary small" onClick={() => void requestPersistence()}>
           Ask device to keep this app
         </button>
       </div>
+
       <div>
         <div className="duration-label field-label danger-label">Clear</div>
         {!confirm ? (
@@ -280,6 +426,21 @@ function DataTab({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function Locked({ title, text, onSeePlans }: { title: string; text: string; onSeePlans: () => void }) {
+  return (
+    <div className="locked-card">
+      <div className="locked-head">
+        <LockIcon size={15} />
+        <span>{title}</span>
+      </div>
+      <p className="muted">{text}</p>
+      <button type="button" className="btn secondary small locked-cta" onClick={onSeePlans}>
+        See plans
+      </button>
     </div>
   );
 }

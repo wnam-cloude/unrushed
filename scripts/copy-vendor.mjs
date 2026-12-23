@@ -33,7 +33,8 @@ if (copyDir(mpWasm, join(pub, 'mediapipe'))) {
 const ortDist = join(root, '..', 'node_modules', 'onnxruntime-web', 'dist');
 if (existsSync(ortDist)) {
   ensure(join(pub, 'orwasm'));
-  for (const f of ['ort-wasm-simd-threaded.wasm', 'ort-wasm-simd-threaded.mjs', 'ort-wasm.wasm', 'ort-wasm.mjs']) {
+  // The bundled transformers build loads the jsep ORT runtime.
+  for (const f of ['ort-wasm-simd-threaded.jsep.wasm', 'ort-wasm-simd-threaded.jsep.mjs']) {
     const src = join(ortDist, f);
     if (existsSync(src)) cpSync(src, join(pub, 'orwasm', f));
   }
@@ -67,10 +68,15 @@ const asrFiles = [
   'config.json',
   'generation_config.json',
   'preprocessor_config.json',
+  'tokenizer_config.json',
   'tokenizer.json',
   'special_tokens_map.json',
+  'added_tokens.json',
+  'normalizer.json',
+  'vocab.json',
+  'merges.txt',
   'onnx/encoder_model_quantized.onnx',
-  'onnx/decoder_model_quantized.onnx',
+  'onnx/decoder_model_merged_quantized.onnx',
 ];
 for (const f of asrFiles) {
   await download(`${hf}/${f}`, join(asrDir, f));

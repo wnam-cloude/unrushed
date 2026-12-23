@@ -7,9 +7,9 @@ import { useStore } from '../state/store';
 import { MainPage } from '../features/main/MainPage';
 import { SessionView } from '../features/session/SessionView';
 import { SettingsPanel } from '../features/settings/SettingsPanel';
-import { VaultPlayer } from '../features/settings/VaultPlayer';
+import type { SettingsTab } from '../features/settings/SettingsPanel';
 
-type View = 'main' | 'session' | 'settings' | 'player';
+type View = 'main' | 'session';
 
 interface TopicSel {
   category: Category;
@@ -21,11 +21,12 @@ function bagKey(cat: string): string {
 }
 
 export function Shell() {
-  const { settings, streak, addRound, removeRound } = useStore();
+  const { settings, streak, addRound } = useStore();
 
   const [view, setView] = useState<View>('main');
-  const [playerFrom, setPlayerFrom] = useState<View>('main');
-  const [playing, setPlaying] = useState<Round | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('practice');
+  const [settingsRound, setSettingsRound] = useState<Round | null>(null);
   const [mode, setMode] = useState<Mode>('off-the-cuff');
   const [catId, setCatId] = useState(CATEGORIES[0].id);
   const [sessionKey, setSessionKey] = useState(0);
@@ -78,57 +79,53 @@ export function Shell() {
     setView('session');
   };
 
-  const openPlayer = (r: Round, from: View) => {
-    setPlaying(r);
-    setPlayerFrom(from);
-    setView('player');
+  // The single sub-page (settings icon) holds everything: settings, plans,
+  // data, saved videos. Opening a saved video happens inside that panel.
+  const openSettings = (tab: SettingsTab = 'practice', round: Round | null = null) => {
+    setSettingsTab(tab);
+    setSettingsRound(round);
+    setSettingsOpen(true);
   };
 
-  if (view === 'session') {
-    return (
-      <SessionView
-        key={sessionKey}
-        topic={topic}
-        mode={mode}
-        settings={settings}
-        streak={streak}
-        onExit={() => setView('main')}
-        onAgain={() => setSessionKey((k) => k + 1)}
-        onNewTopic={() => {
-          setTopic(take(catId));
-          setSessionKey((k) => k + 1);
-        }}
-        onPlay={(r) => openPlayer(r, 'main')}
-        onRoundSaved={addRound}
-      />
-    );
-  }
-
-  if (view === 'player' && playing) {
-    return (
-      <VaultPlayer
-        round={playing}
-        onBack={() => setView(playerFrom === 'settings' ? 'settings' : 'main')}
-        onDeleted={removeRound}
-      />
-    );
-  }
+  const closeSettings = () => {
+    setSettingsOpen(false);
+    setSettingsRound(null);
+  };
 
   return (
     <>
-      <MainPage
-        topic={topic}
-        mode={mode}
-        speechMin={settings.speechMin}
-        researchMin={settings.researchMin}
-        onMode={setMode}
-        onSpin={spin}
-        onCategory={changeCategory}
-        onStart={startSession}
-        onSettings={() => setView('settings')}
-      />
-      {view === 'settings' && (
-        <SettingsPanel onClose={() => setView('main')} onPlay={(r) => openPlayer(r, 'settings')} />
+      {view === 'session' ? (
+        <SessionView
+          key={sessionKey}
+          topic={topic}
+          mode={mode}
+          settings={settings}
+          streak={streak}
+          onExit={() => setView('main')}
+          onAgain={() => setSessionKey((k) => k + 1)}
+          onNewTopic={() => {
+            setTopic(take(catId));
+            setSessionKey((k) => k + 1);
+          }}
+          onPlay={(r) => openSettings('videos', r)}
+          onOpenPlans={() => openSettings('plans')}
+          onRoundSaved={addRound}
+        />
+      ) : (
+        <MainPage
+          topic={topic}
+          mode={mode}
+          speechMin={settings.speechMin}
+          researchMin={settings.researchMin}
+          onMode={setMode}
+          onSpin={spin}
+          onCategory={changeCategory}
+          onStart={startSession}
+          onSettings={() => openSettings('practice')}
+        />
+      )}
+      {settingsOpen && (
+        <SettingsPanel initialTab={settingsTab} initialPlaying={settingsRound} onClose={closeSettings} />
       )}
     </>
   );

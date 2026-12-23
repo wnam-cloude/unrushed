@@ -30,7 +30,8 @@ function reducer(state: { settings: Settings; rounds: Round[] }, action: Action)
     case 'rounds':
       return { ...state, rounds: action.rounds };
     case 'add':
-      return { ...state, rounds: [action.round, ...state.rounds] };
+      // Upsert: a round can be updated after the round ends (e.g. background words pass).
+      return { ...state, rounds: [action.round, ...state.rounds.filter((r) => r.id !== action.round.id)] };
     case 'remove':
       return { ...state, rounds: state.rounds.filter((r) => r.id !== action.id) };
   }

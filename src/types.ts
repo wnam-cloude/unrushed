@@ -9,6 +9,7 @@ export interface Settings {
   mic: boolean; // record mic audio
   camera: boolean; // record face cam
   trackers: boolean; // run on-device trackers (voice/words/camera)
+  pro: boolean; // one-time Pro entitlement (unfreezes trackers, removes watermark, unlocks data)
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -18,7 +19,8 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'calm',
   mic: false,
   camera: false,
-  trackers: false,
+  trackers: true,
+  pro: false,
 };
 
 export interface VoiceMetrics {

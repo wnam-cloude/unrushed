@@ -26,6 +26,7 @@ interface Props {
   onAgain: () => void;
   onNewTopic: () => void;
   onPlay: (r: Round) => void;
+  onOpenPlans: () => void;
   onRoundSaved: (r: Round) => void;
 }
 
@@ -38,6 +39,7 @@ export function SessionView({
   onAgain,
   onNewTopic,
   onPlay,
+  onOpenPlans,
   onRoundSaved,
 }: Props) {
   const captureWanted = settings.mic || settings.camera;
@@ -47,6 +49,10 @@ export function SessionView({
   const [captureOn, setCaptureOn] = useState(settings.mic || settings.camera);
   const [capNote, setCapNote] = useState<string | null>(null);
   const [round, setRound] = useState<Round | null>(null);
+  const [wordsPending, setWordsPending] = useState(false);
+  const mountedRef = useRef(true);
+  const onRoundSavedRef = useRef(onRoundSaved);
+  onRoundSavedRef.current = onRoundSaved;
 
   const speechMs = settings.speechMin * 60_000;
   const prepMs = settings.researchMin * 60_000;
@@ -64,6 +70,14 @@ export function SessionView({
     playStart(settings.sound);
     cancelRef.current = false;
     setPhase('speech');
+  };
+
+  // Continue from the capture-permission step. Deep research still gets its
+  // prep timer first; off-the-cuff goes straight into speech.
+  const afterPermission = (allowCapture: boolean) => {
+    if (!allowCapture) setCaptureOn(false);
+    if (mode === 'deep-research') setPhase('prep');
+    else beginSpeech();
   };
 
   async function finish() {
@@ -90,9 +104,11 @@ export function SessionView({
       metrics.voice = await (voiceRef.current ?? null);
       voiceRef.current = null;
     }
-    const words = settings.trackers && blob ? await trackWords(blob, settings.speechMin) : null;
-    metrics.words = words;
     metrics.camera = settings.camera && settings.trackers ? camSum : null;
+
+    // The on-device ASR pass (Words) runs in the background so the win screen
+    // appears immediately; the round is upserted when transcription finishes.
+    const wantWords = settings.trackers && !!blob;
 
     const res = scoreRound(metrics, elapsedSec);
 
@@ -129,7 +145,27 @@ export function SessionView({
 
     setRound(r);
     onRoundSaved(r);
+    setWordsPending(wantWords);
     setPhase('done');
+
+    if (wantWords && blob) {
+      const spokenMin = elapsedSec / 60;
+      void trackWords(blob, spokenMin).then(async (words) => {
+        const metrics2: Round['metrics'] = { ...metrics, words };
+        const res2 = scoreRound(metrics2, elapsedSec);
+        const r2: Round = { ...r, metrics: metrics2, score: res2.score, fix: res2.fix, fixKey: res2.fixKey };
+        try {
+          await idb.saveRound(r2);
+        } catch (err) {
+          console.warn('[vault] words update save failed:', err);
+        }
+        onRoundSavedRef.current(r2);
+        if (mountedRef.current) {
+          setRound(r2);
+          setWordsPending(false);
+        }
+      });
+    }
   }
   finishRef.current = finish;
 
@@ -187,7 +223,9 @@ export function SessionView({
 
   // If the user leaves mid-round, stop devices and drop the round.
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       void recorderRef.current?.stop().catch(() => {});
       camSamplerRef.current?.stop();
       if (camRef.current) camRef.current.srcObject = null;
@@ -230,17 +268,10 @@ export function SessionView({
             </p>
             <p className="timer-next">Saved only on this device.</p>
             <div className="timer-actions">
-              <button type="button" className="btn primary" onClick={beginSpeech}>
+              <button type="button" className="btn primary" onClick={() => afterPermission(true)}>
                 Continue
               </button>
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={() => {
-                  setCaptureOn(false);
-                  beginSpeech();
-                }}
-              >
+              <button type="button" className="btn ghost" onClick={() => afterPermission(false)}>
                 Not now
               </button>
             </div>
@@ -326,12 +357,16 @@ export function SessionView({
           round={round}
           streak={streak}
           analyzing={false}
+          pro={settings.pro}
+          wordsPending={wordsPending}
           onAgain={() => {
             if (camRef.current) camRef.current.srcObject = null;
             onAgain();
           }}
           onNewTopic={onNewTopic}
+          onExit={onExit}
           onPlay={() => onPlay(round)}
+          onOpenPlans={onOpenPlans}
         />
       )}
       {phase === 'done' && !round && <p className="note">No round was saved.</p>}
