@@ -194,103 +194,130 @@ export function SessionView({
     };
   }, []);
 
-  const pct = (ms: number, total: number) => `${Math.min(100, Math.max(0, 100 - (ms / total) * 100))}%`;
+  const speechProgress = Math.min(1, Math.max(0, 1 - speechCd.remaining / speechMs));
+  const prepProgress = Math.min(1, Math.max(0, 1 - prepCd.remaining / prepMs));
+  const stageHits = speechCd.done
+    ? 3
+    : speechCd.remaining >= (speechMs * 2) / 3
+      ? 3
+      : speechCd.remaining >= speechMs / 3
+        ? 2
+        : 1;
+  const showCam = captureOn && settings.camera && (phase === 'speech' || phase === 'analyzing');
 
   return (
-    <div className="session">
-      <header className="topbar">
-        <button className="textlink" onClick={onExit}>
-          {BRAND.wordmark}
-        </button>
+    <main className="page session">
+      <div className="atmosphere" aria-hidden="true" />
+      <header className="brand">
+        <p className="brand-mark">{BRAND.wordmark}</p>
       </header>
 
       <video
         ref={camRef}
-        className="camvid"
+        className="cam-preview"
         muted
         playsInline
-        style={{ display: captureOn && settings.camera ? 'block' : 'none' }}
+        style={{ display: showCam ? 'block' : 'none' }}
       />
 
       {phase === 'permission' && (
-        <div className="sheet">
-          <h2 className="sheet-title">{topic.prompt.t}</h2>
-          <p className="sheet-sub">
-            {[settings.mic && 'Microphone', settings.camera && 'Camera'].filter(Boolean).join(' and ')} will be
-            recorded this round. Saved only on this device.
-          </p>
-          <div className="row">
-            <button className="btn" onClick={beginSpeech}>
-              Continue
-            </button>
-            <button
-              className="btn ghost"
-              onClick={() => {
-                setCaptureOn(false);
-                beginSpeech();
-              }}
-            >
-              Not now
-            </button>
+        <div className="timer-overlay" role="dialog" aria-modal="true" aria-label="Ready to record">
+          <div className="timer-overlay-inner">
+            <p className="timer-topic">{topic.prompt.t}</p>
+            <p className="timer-status">
+              {[settings.mic && 'Microphone', settings.camera && 'Camera'].filter(Boolean).join(' and ')} will be
+              recorded this round.
+            </p>
+            <p className="timer-next">Saved only on this device.</p>
+            <div className="timer-actions">
+              <button type="button" className="btn primary" onClick={beginSpeech}>
+                Continue
+              </button>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  setCaptureOn(false);
+                  beginSpeech();
+                }}
+              >
+                Not now
+              </button>
+            </div>
           </div>
         </div>
       )}
 
       {phase === 'prep' && (
-        <div className="prep">
-          <h2 className="sheet-title">{topic.prompt.t}</h2>
-          <div className="scaffold">
-            <p className="scaffold-q">What?</p>
-            <p className="scaffold-hint">What is going on here?</p>
-            <p className="scaffold-q">So what?</p>
-            <p className="scaffold-hint">Why does it matter to you?</p>
-            <p className="scaffold-q">Now what?</p>
-            <p className="scaffold-hint">What would you do next?</p>
-          </div>
-          <div className="timewrap">
-            <div className="timerbar" style={{ '--pct': pct(prepCd.remaining, prepMs) } as CSSProperties}>
-              <i />
+        <div className="timer-overlay is-research" role="dialog" aria-modal="true" aria-label="Research timer">
+          <div className="timer-overlay-inner">
+            <p className="timer-topic">{topic.prompt.t}</p>
+            <p className="timer-phase">Researching</p>
+            <div className="timer-ring" style={{ '--p': prepProgress } as CSSProperties} role="timer">
+              <span className="timer-digits">{fmt(prepCd.remaining)}</span>
             </div>
-            <span className="mono time">{fmt(prepCd.remaining)}</span>
+            <p className="timer-status" aria-live="polite">
+              Research.
+            </p>
+            <p className="timer-next">Up next: {fmt(speechMs)} to speak.</p>
+            <div className="timer-actions">
+              <button type="button" className="btn primary" onClick={prepCd.endEarly}>
+                Done researching
+              </button>
+              <button type="button" className="btn ghost" onClick={onExit}>
+                Close
+              </button>
+            </div>
           </div>
-          <button className="btn ghost small" onClick={prepCd.endEarly}>
-            Start speaking
-          </button>
         </div>
       )}
 
       {phase === 'speech' && (
-        <div className="prep">
-          <h2 className="sheet-title">{topic.prompt.t}</h2>
-          <p className="sheet-sub">Out loud. No notes. Take your time.</p>
-          {capNote && <p className="note">{capNote}</p>}
-          <div className="timewrap">
-            <div
-              className="timerbar"
-              style={{ '--pct': pct(speechCd.remaining, speechMs) } as CSSProperties}
-            >
-              <i />
+        <div className="timer-overlay is-live" role="dialog" aria-modal="true" aria-label="Speech timer">
+          <div className="timer-overlay-inner">
+            <p className="timer-topic">{topic.prompt.t}</p>
+            {mode === 'off-the-cuff' && (
+              <ol className="speech-stages" aria-label="Speech arc">
+                {['What?', 'So what?', 'Now what?'].map((label, i) => (
+                  <li key={label} className={`speech-stage ${i < stageHits ? 'is-hit' : 'is-pending'}`}>
+                    <span className="speech-stage-label">{label}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <div className="timer-ring" style={{ '--p': speechProgress } as CSSProperties} role="timer">
+              <span className="timer-digits">{fmt(speechCd.remaining)}</span>
             </div>
-            <span className="mono time">{fmt(speechCd.remaining)}</span>
-          </div>
-          <div className="row">
-            <button
-              className="btn ghost small"
-              onClick={() => (speechCd.paused ? speechCd.resume() : speechCd.pause())}
-              disabled={speechCd.done}
-            >
-              {speechCd.paused ? 'Resume' : 'Pause'}
-            </button>
-            <button className="btn textbtn small" onClick={() => finishRef.current()}>
-              End
-            </button>
+            <p className="timer-status" aria-live="polite">
+              {speechCd.paused ? 'Paused.' : 'Speak.'}
+            </p>
+            {capNote && <p className="timer-next">{capNote}</p>}
+            <div className="timer-actions">
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => (speechCd.paused ? speechCd.resume() : speechCd.pause())}
+                disabled={speechCd.done}
+              >
+                {speechCd.paused ? 'Resume' : 'Pause'}
+              </button>
+              <button type="button" className="btn secondary" onClick={() => finishRef.current()}>
+                Finish early
+              </button>
+              <button type="button" className="btn ghost" onClick={onExit}>
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}
 
       {phase === 'analyzing' && (
-        <div className="centered">
-          <p className="sheet-sub">Reading your round…</p>
+        <div className="timer-overlay is-live" role="dialog" aria-modal="true" aria-label="Analyzing">
+          <div className="timer-overlay-inner">
+            <p className="timer-topic">{topic.prompt.t}</p>
+            <p className="timer-status">Reading your round…</p>
+          </div>
         </div>
       )}
 
@@ -308,6 +335,6 @@ export function SessionView({
         />
       )}
       {phase === 'done' && !round && <p className="note">No round was saved.</p>}
-    </div>
+    </main>
   );
 }

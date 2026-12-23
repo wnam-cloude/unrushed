@@ -119,6 +119,8 @@ export function Shell() {
       <MainPage
         topic={topic}
         mode={mode}
+        speechMin={settings.speechMin}
+        researchMin={settings.researchMin}
         onMode={setMode}
         onSpin={spin}
         onCategory={changeCategory}

@@ -16,9 +16,15 @@ export function WinScreen({ round, streak, analyzing, onAgain, onNewTopic, onPla
   const hasMedia = round.captured;
 
   return (
-    <div className="win">
-      <p className="win-time">You spoke for {fmt(round.spokenSec * 1000)}.</p>
-      {streak > 0 && <p className="win-streak">{streak} {streak === 1 ? 'day' : 'days'} in a row.</p>}
+    <section className="win">
+      <p className="win-eyebrow">Round complete</p>
+      <h2 className="win-time">You spoke for {fmt(round.spokenSec * 1000)}.</h2>
+      <p className="win-topic">{round.topic}</p>
+      {streak > 0 && (
+        <p className="win-streak">
+          {streak} {streak === 1 ? 'day' : 'days'} in a row.
+        </p>
+      )}
 
       <div className="trackers">
         <TrackerCard
@@ -70,27 +76,27 @@ export function WinScreen({ round, streak, analyzing, onAgain, onNewTopic, onPla
       {round.score !== null && (
         <div className="score">
           <span className="score-num">{round.score}</span>
-          <span className="score-cap">overall</span>
+          <span className="score-cap">Overall</span>
         </div>
       )}
 
       <p className="fix">{analyzing ? 'Reading your recording…' : round.fix}</p>
 
       <div className="win-actions">
-        <button className="btn ghost" onClick={onAgain}>
-          Again
-        </button>
-        <button className="btn" onClick={onNewTopic}>
+        <button type="button" className="btn primary" onClick={onNewTopic}>
           New topic
+        </button>
+        <button type="button" className="btn secondary" onClick={onAgain}>
+          Again
         </button>
       </div>
       {hasMedia && (
-        <button className="btn textbtn" onClick={onPlay}>
+        <button type="button" className="btn ghost win-play" onClick={onPlay}>
           Play recording
         </button>
       )}
       {!IS_PRO && <p className="watermark-note">Watermarked preview</p>}
-    </div>
+    </section>
   );
 }
 

@@ -8,6 +8,7 @@ export interface Prompt {
 export interface Category {
   id: string;
   label: string;
+  emoji: string;
   prompts: Prompt[];
 }
 
@@ -15,6 +16,7 @@ export const CATEGORIES: Category[] = [
   {
     id: 'work',
     label: 'Work',
+    emoji: '💼',
     prompts: [
       { t: 'A skill you learned that surprised you', s: true },
       { t: 'A time you helped a colleague', s: true },
@@ -46,6 +48,7 @@ export const CATEGORIES: Category[] = [
   {
     id: 'money',
     label: 'Money',
+    emoji: '💰',
     prompts: [
       { t: 'A purchase you never regret', s: true },
       { t: 'Describe your first job', s: true },
@@ -77,6 +80,7 @@ export const CATEGORIES: Category[] = [
   {
     id: 'home',
     label: 'Home',
+    emoji: '🏡',
     prompts: [
       { t: 'The most comfortable place you know', s: true },
       { t: 'Describe your morning at home', s: true },
@@ -108,6 +112,7 @@ export const CATEGORIES: Category[] = [
   {
     id: 'health',
     label: 'Health',
+    emoji: '🌿',
     prompts: [
       { t: 'A walk that helped you', s: true },
       { t: 'Describe your best sleep ever', s: true },
@@ -139,6 +144,7 @@ export const CATEGORIES: Category[] = [
   {
     id: 'friends',
     label: 'Friends',
+    emoji: '🫶',
     prompts: [
       { t: 'A friend who made you laugh today', s: true },
       { t: 'Describe a friendship that has lasted', s: true },
@@ -170,6 +176,7 @@ export const CATEGORIES: Category[] = [
   {
     id: 'family',
     label: 'Family',
+    emoji: '🏠',
     prompts: [
       { t: 'A family meal you remember', s: true },
       { t: 'Describe a family gathering', s: true },
@@ -201,6 +208,7 @@ export const CATEGORIES: Category[] = [
   {
     id: 'community',
     label: 'Community',
+    emoji: '🤝',
     prompts: [
       { t: 'A neighbor you know by name', s: true },
       { t: 'Describe your street', s: true },
@@ -232,6 +240,7 @@ export const CATEGORIES: Category[] = [
   {
     id: 'travel',
     label: 'Travel',
+    emoji: '🧭',
     prompts: [
       { t: 'A place you would return to', s: true },
       { t: 'Describe your best trip', s: true },
@@ -263,6 +272,7 @@ export const CATEGORIES: Category[] = [
   {
     id: 'hobbies',
     label: 'Hobbies',
+    emoji: '🎨',
     prompts: [
       { t: 'A hobby you started recently', s: true },
       { t: 'Describe a hobby you keep', s: true },
@@ -294,6 +304,7 @@ export const CATEGORIES: Category[] = [
   {
     id: 'big-ideas',
     label: 'Big Ideas',
+    emoji: '💡',
     prompts: [
       { t: 'A belief you changed your mind on', s: true },
       { t: 'Describe an idea you hold', s: true },
