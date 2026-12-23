@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">unrushed</string>
+    <string name="title_activity_main">unrushed</string>
+    <string name="package_name">app.unrushed</string>
+    <string name="custom_url_scheme">app.unrushed</string>
+</resources>

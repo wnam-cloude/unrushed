@@ -1,0 +1,133 @@
+import { useEffect, useMemo, useState } from 'react';
+import { CATEGORIES } from '../data/prompts';
+import { PromptBag } from '../data/shuffle';
+import type { Category, Prompt } from '../data/prompts';
+import type { Mode, Round } from '../types';
+import { useStore } from '../state/store';
+import { MainPage } from '../features/main/MainPage';
+import { SessionView } from '../features/session/SessionView';
+import { SettingsPanel } from '../features/settings/SettingsPanel';
+import { VaultPlayer } from '../features/settings/VaultPlayer';
+
+type View = 'main' | 'session' | 'settings' | 'player';
+
+interface TopicSel {
+  category: Category;
+  prompt: Prompt;
+}
+
+function bagKey(cat: string): string {
+  return `unrushed-bag-${cat}`;
+}
+
+export function Shell() {
+  const { settings, streak, addRound, removeRound } = useStore();
+
+  const [view, setView] = useState<View>('main');
+  const [playerFrom, setPlayerFrom] = useState<View>('main');
+  const [playing, setPlaying] = useState<Round | null>(null);
+  const [mode, setMode] = useState<Mode>('off-the-cuff');
+  const [catId, setCatId] = useState(CATEGORIES[0].id);
+  const [sessionKey, setSessionKey] = useState(0);
+
+  // One no-repeat bag per category; history persisted to localStorage.
+  const bags = useMemo(() => {
+    const m = new Map<string, PromptBag>();
+    for (const c of CATEGORIES) {
+      const b = new PromptBag(c.prompts);
+      try {
+        b.load(JSON.parse(localStorage.getItem(bagKey(c.id)) ?? 'null'));
+      } catch {
+        /* first run */
+      }
+      m.set(c.id, b);
+    }
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const take = (id: string, persist = true): TopicSel => {
+    const c = CATEGORIES.find((x) => x.id === id) ?? CATEGORIES[0];
+    const p = bags.get(c.id)!.next();
+    if (persist) {
+      try {
+        localStorage.setItem(bagKey(c.id), JSON.stringify(bags.get(c.id)!.save()));
+      } catch {
+        /* storage full; bag still works in-memory */
+      }
+    }
+    return { category: c, prompt: p };
+  };
+
+  // Initial topic: the first starter of the default category.
+  const [topic, setTopic] = useState<TopicSel>(() => take(CATEGORIES[0].id, false));
+
+  // Theme follows settings.
+  useEffect(() => {
+    document.documentElement.dataset.theme = settings.theme;
+  }, [settings.theme]);
+
+  const spin = () => setTopic(take(catId));
+  const changeCategory = (id: string) => {
+    setCatId(id);
+    setTopic(take(id));
+  };
+
+  const startSession = () => {
+    setSessionKey((k) => k + 1);
+    setView('session');
+  };
+
+  const openPlayer = (r: Round, from: View) => {
+    setPlaying(r);
+    setPlayerFrom(from);
+    setView('player');
+  };
+
+  if (view === 'session') {
+    return (
+      <SessionView
+        key={sessionKey}
+        topic={topic}
+        mode={mode}
+        settings={settings}
+        streak={streak}
+        onExit={() => setView('main')}
+        onAgain={() => setSessionKey((k) => k + 1)}
+        onNewTopic={() => {
+          setTopic(take(catId));
+          setSessionKey((k) => k + 1);
+        }}
+        onPlay={(r) => openPlayer(r, 'main')}
+        onRoundSaved={addRound}
+      />
+    );
+  }
+
+  if (view === 'player' && playing) {
+    return (
+      <VaultPlayer
+        round={playing}
+        onBack={() => setView(playerFrom === 'settings' ? 'settings' : 'main')}
+        onDeleted={removeRound}
+      />
+    );
+  }
+
+  return (
+    <>
+      <MainPage
+        topic={topic}
+        mode={mode}
+        onMode={setMode}
+        onSpin={spin}
+        onCategory={changeCategory}
+        onStart={startSession}
+        onSettings={() => setView('settings')}
+      />
+      {view === 'settings' && (
+        <SettingsPanel onClose={() => setView('main')} onPlay={(r) => openPlayer(r, 'settings')} />
+      )}
+    </>
+  );
+}
